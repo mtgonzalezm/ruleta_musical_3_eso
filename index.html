@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>La Ruleta Musical</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        // Configuración de colores personalizados de Tailwind
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'custom-teal': '#309898',
+                        'custom-orange': '#FF9F00',
+                        'custom-deep-orange': '#F4631E',
+                        'custom-red': '#CB0404',
+                        'custom-dark': '#282825',
+                        'custom-light': '#efd8c5',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            touch-action: manipulation;
+        }
+        .wheel-container {
+            position: relative;
+            width: 350px;
+            height: 350px;
+            margin: 20px auto;
+        }
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden;
+            transition: transform 6s cubic-bezier(0.2, 0.8, 0.2, 1);
+            background-image: url('https://i.postimg.cc/5N3PDWWy/ruleta2.png'); /* Enlace de imagen corregido y único */
+            background-size: contain;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+        .pointer {
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #CB0404; /* custom-red */
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+        }
+        .phrase-panel {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 5px;
+            padding: 20px;
+            background-color: rgba(255,255,255,0.1); /* Fondo semi-transparente */
+            border-radius: 10px;
+            min-height: 120px;
+        }
+        .letter-box {
+            width: 40px;
+            height: 50px;
+            font-size: 24px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px;
+            text-transform: uppercase;
+        }
+        .letter-box.space {
+            background: transparent;
+            border: none;
+        }
+        .keyboard button, .actions button {
+            transition: all 0.1s ease-in-out;
+        }
+        .keyboard button:active, .actions button:active {
+            transform: scale(0.95);
+        }
+        .player-card {
+            transition: all 0.3s ease;
+            border: 4px solid transparent;
+        }
+        .player-card.active {
+            border-color: #FF9F00; /* custom-orange */
+            transform: scale(1.05);
+        }
+        .mic-listening {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(203, 4, 4, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(203, 4, 4, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(203, 4, 4, 0); }
+        }
+        #modal.hidden { display: none; }
+    </style>
+</head>
+<body class="bg-custom-teal text-white flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-6xl mx-auto bg-black bg-opacity-20 rounded-2xl shadow-2xl p-6 text-center">
+        <h1 class="text-3xl md:text-4xl font-bold text-custom-orange mb-2">La Ruleta Musical</h1>
+        <p id="category-display" class="text-lg text-gray-300 mb-4"></p>
+
+        <div id="players-scores" class="flex flex-wrap justify-center gap-4 mb-4"></div>
+        <div id="phrase-panel" class="phrase-panel mb-4"></div>
+
+        <div class="lg:flex lg:items-center lg:justify-between">
+            <div class="wheel-container">
+                <div class="pointer"></div>
+                <div id="wheel" class="wheel"></div>
+            </div>
+            <div class="flex-grow lg:ml-8">
+                <div id="actions" class="flex justify-center items-center gap-2 mb-4">
+                    <button id="spin-btn" class="bg-custom-orange hover:opacity-90 text-black font-bold py-2 px-4 rounded">Girar</button>
+                    <button id="buy-vowel-btn" class="bg-custom-deep-orange hover:opacity-90 text-white font-bold py-2 px-4 rounded">Comprar Vocal (-250)</button>
+                    <button id="solve-btn" class="bg-custom-red hover:opacity-90 text-white font-bold py-2 px-4 rounded">Resolver</button>
+                    <button id="mic-btn" class="bg-custom-red hover:opacity-90 text-white font-bold py-2 px-4 rounded-full flex items-center justify-center w-12 h-12">
+                        <i class="fas fa-microphone"></i>
+                    </button>
+                </div>
+                <div id="keyboard" class="grid grid-cols-9 gap-1 text-sm"></div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="modal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-50">
+        <div class="bg-custom-teal text-white rounded-2xl shadow-xl p-8 max-w-lg w-full text-center border-2 border-custom-orange">
+            <h2 id="modal-title" class="text-2xl font-bold mb-4 text-custom-orange"></h2>
+            <p id="modal-text" class="text-lg mb-4"></p>
+            <div id="modal-input-container"></div>
+            <div id="modal-actions" class="mt-6">
+                <button id="modal-confirm-btn" class="bg-custom-orange hover:opacity-90 text-black font-bold py-2 px-6 rounded">Confirmar</button>
+                <button id="modal-cancel-btn" class="bg-custom-red hover:opacity-90 text-white font-bold py-2 px-6 rounded">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN DEL JUEGO ---
+        const phrases = [
+            { category: 'Teoría Musical', phrase: 'ESCALA DIATONICA' }, { category: 'Compositores', phrase: 'GUIDO DE AREZZO' },
+            { category: 'Teoría Musical', phrase: 'CLAVE DE SOL' }, { category: 'Teoría Musical', phrase: 'INTERVALO ARMONICO' },
+            { category: 'Teoría Musical', phrase: 'NEGRA CON PUNTILLO' }, { category: 'Teoría Musical', phrase: 'COMPAS DE AMALGAMA' },
+            { category: 'Teoría Musical', phrase: 'DINAMICA EN TERRAZAS' }, { category: 'Instrumentos', phrase: 'CUERDA FROTADA' },
+            { category: 'Instrumentos', phrase: 'VIENTO MADERA' }, { category: 'Agrupaciones', phrase: 'ORQUESTA SINFONICA' },
+            { category: 'Voces', phrase: 'VOZ DE CONTRALTO' }, { category: 'Formas Musicales', phrase: 'CANTO GREGORIANO' },
+            { category: 'Formas Musicales', phrase: 'FORMA SONATA' }, { category: 'Teoría Musical', phrase: 'TEXTURA POLIFONICA' },
+            { category: 'Instrumentos', phrase: 'VIOLONCHELO' }, { category: 'Instrumentos', phrase: 'TROMBON DE VARAS' }
+        ];
+        // Premios para la ruleta de 12 segmentos (sentido horario desde el rojo/100)
+        const segments = [100, 800, 400, 200, 600, 'PIERDE TURNO', 150, 300, 700, 'QUIEBRA', 250, 500];
+
+        const VOWEL_COST = 250;
+        const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXYZ';
+        const VOWELS = 'AEIOU';
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        // --- ELEMENTOS DEL DOM ---
+        const wheel = document.getElementById('wheel');
+        const spinBtn = document.getElementById('spin-btn');
+        const phrasePanel = document.getElementById('phrase-panel');
+        const keyboardEl = document.getElementById('keyboard');
+        const categoryDisplay = document.getElementById('category-display');
+        const buyVowelBtn = document.getElementById('buy-vowel-btn');
+        const solveBtn = document.getElementById('solve-btn');
+        const micBtn = document.getElementById('mic-btn');
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+        const modalInputContainer = document.getElementById('modal-input-container');
+        const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+        const modalCancelBtn = document.getElementById('modal-cancel-btn');
+        const playersScoresEl = document.getElementById('players-scores');
+        
+        // --- ESTADO DEL JUEGO ---
+        let players = [];
+        let currentPlayerIndex = 0;
+        let currentPhrase = '';
+        let hiddenPhrase = [];
+        let guessedLetters = [];
+        let isSpinning = false;
+        let currentSpinValue = 0;
+        let recognition;
+
+        // --- RECONOCIMIENTO DE VOZ ---
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.onresult = (event) => {
+                micBtn.classList.remove('mic-listening');
+                const letter = event.results[event.results.length - 1][0].transcript.toUpperCase().trim().split(' ').pop();
+                if (letter.length === 1 && (CONSONANTS.includes(letter) || VOWELS.includes(letter))) {
+                   const keyToPress = document.getElementById(`key-${letter}`);
+                   if (keyToPress && !keyToPress.disabled) keyToPress.click();
+                   else showMessage("Letra no válida", "No puedes elegir una letra ya usada o un tipo de letra no permitido en este turno.");
+                } else {
+                   showMessage("No se reconoció la letra", `Se escuchó: "${letter}". Por favor, di solo la letra.`);
+                }
+            };
+            recognition.onerror = (event) => {
+                micBtn.classList.remove('mic-listening');
+                if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    showMessage("Error de micrófono", "Acceso al micrófono denegado.");
+                    if(micBtn) micBtn.disabled = true;
+                } else {
+                    showMessage("Error de micrófono", "No se pudo reconocer. Inténtalo de nuevo.");
+                }
+            };
+            recognition.onstart = () => micBtn.classList.add('mic-listening');
+            recognition.onend = () => micBtn.classList.remove('mic-listening');
+        } else {
+            if(micBtn) micBtn.style.display = 'none';
+        }
+
+        // --- INICIALIZACIÓN ---
+        function setupPlayers() {
+            modalTitle.textContent = "Bienvenido a la Ruleta Musical";
+            modalText.textContent = "Selecciona el modo de juego:";
+            modalInputContainer.innerHTML = `<select id="game-mode" class="w-full p-2 border rounded bg-white text-black border-custom-orange"><option value="individual">Individual</option><option value="pareja" selected>Pareja</option><option value="equipos">2 Equipos</option></select>`;
+            modalConfirmBtn.textContent = "Empezar Juego";
+            modalCancelBtn.style.display = 'none';
+            modal.classList.remove('hidden');
+
+            modalConfirmBtn.onclick = () => {
+                const gameMode = document.getElementById('game-mode').value;
+                players = [];
+                if (gameMode === 'individual') players.push({ name: 'Jugador 1', score: 0, color: '#FF9F00' });
+                else if (gameMode === 'pareja') {
+                    players.push({ name: 'Jugador 1', score: 0, color: '#FF9F00' });
+                    players.push({ name: 'Jugador 2', score: 0, color: '#F4631E' });
+                } else if (gameMode === 'equipos') {
+                    players.push({ name: 'Equipo Naranja', score: 0, color: '#FF9F00' });
+                    players.push({ name: 'Equipo Rojo', score: 0, color: '#F4631E' });
+                }
+                modal.classList.add('hidden');
+                initGame();
+            };
+        }
+
+        function initGame() {
+            players.forEach(p => p.score = 0);
+            currentPlayerIndex = 0;
+            guessedLetters = [];
+            let activePhrase = phrases[Math.floor(Math.random() * phrases.length)];
+            currentPhrase = activePhrase.phrase;
+            categoryDisplay.textContent = `Categoría: ${activePhrase.category}`;
+            hiddenPhrase = currentPhrase.split('').map(letter => (letter === ' ' ? ' ' : '_'));
+            renderPlayers();
+            renderPhrase();
+            renderKeyboard();
+            enableActions(true, false, false); 
+        }
+        
+        // --- RENDERIZADO ---
+        function renderPhrase() {
+            phrasePanel.innerHTML = '';
+            hiddenPhrase.forEach(char => {
+                const letterBox = document.createElement('div');
+                letterBox.className = 'letter-box bg-white text-black';
+                if (char === ' ') letterBox.classList.add('space');
+                else letterBox.textContent = char;
+                phrasePanel.appendChild(letterBox);
+            });
+        }
+        
+        function renderKeyboard() {
+            keyboardEl.innerHTML = '';
+            (CONSONANTS + VOWELS).split('').sort().forEach(letter => {
+                const key = document.createElement('button');
+                key.textContent = letter;
+                key.id = `key-${letter}`;
+                key.className = 'p-2 rounded font-bold bg-white text-black disabled:opacity-40';
+                key.disabled = true;
+                key.onclick = () => handleKeyPress(letter);
+                keyboardEl.appendChild(key);
+            });
+        }
+
+        function renderPlayers() {
+            playersScoresEl.innerHTML = '';
+            players.forEach((player, index) => {
+                const card = document.createElement('div');
+                card.className = 'player-card bg-black bg-opacity-20 p-3 rounded-xl min-w-[120px]';
+                if(index === currentPlayerIndex) card.classList.add('active');
+                card.innerHTML = `<p class="text-lg font-semibold" style="color:${player.color};">${player.name}</p><p class="text-2xl font-bold">${player.score}</p>`;
+                playersScoresEl.appendChild(card);
+            });
+        }
+
+        // --- LÓGICA DEL JUEGO ---
+        function nextPlayer() {
+            currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+            renderPlayers();
+            enableActions(true, false, false);
+            if (players.length > 1) showMessage("Cambio de turno", `Ahora es el turno de ${players[currentPlayerIndex].name}`);
+        }
+
+        function spinWheel() {
+            if (isSpinning) return;
+            isSpinning = true;
+            enableActions(false, false, false);
+            const randomRotation = Math.floor(Math.random() * 360) + 360 * 5;
+            wheel.style.transform = `rotate(${randomRotation}deg)`;
+
+            setTimeout(() => {
+                const finalRotation = randomRotation % 360;
+                const segmentAngle = 360 / segments.length;
+                const selectedIndex = Math.floor(finalRotation / segmentAngle);
+                isSpinning = false;
+                handleSpinResult(segments[selectedIndex]);
+            }, 6000);
+        }
+
+        function handleSpinResult(value) {
+            currentSpinValue = value;
+            if (typeof value === 'number') {
+                showMessage('Elige una consonante', `Has caído en ${value} puntos.`);
+                enableKeyboard(true, false);
+                enableActions(false, false, true);
+            } else if (value === 'QUIEBRA') {
+                players[currentPlayerIndex].score = 0;
+                showMessage('¡Bancarrota!', 'Has perdido todos tus puntos.', () => nextPlayer());
+            } else if (value === 'PIERDE TURNO') {
+                showMessage('¡Pierdes el turno!', 'Mala suerte.', () => nextPlayer());
+            }
+        }
+        
+        function handleKeyPress(letter) {
+            enableActions(false, false, false);
+            enableKeyboard(false, false);
+            if (guessedLetters.includes(letter)) return;
+
+            guessedLetters.push(letter);
+            document.getElementById(`key-${letter}`).disabled = true;
+
+            const isVowel = VOWELS.includes(letter);
+            if (isVowel) players[currentPlayerIndex].score -= VOWEL_COST;
+
+            const indices = currentPhrase.split('').reduce((acc, char, i) => (char === letter ? [...acc, i] : acc), []);
+
+            if (indices.length > 0) {
+                indices.forEach(index => hiddenPhrase[index] = letter);
+                renderPhrase();
+                if (!isVowel) players[currentPlayerIndex].score += currentSpinValue * indices.length;
+                renderPlayers();
+                if (hiddenPhrase.join('') === currentPhrase) { winGame(); return; }
+                showMessage('¡Acierto!', `La letra '${letter}' estaba ${indices.length} vez/veces.`, () => enableActions(true, true, false));
+            } else {
+                renderPlayers();
+                showMessage('¡Fallo!', `La letra '${letter}' no está en la frase.`, () => nextPlayer());
+            }
+        }
+
+        function buyVowel() {
+            if (players[currentPlayerIndex].score < VOWEL_COST) {
+                showMessage('¡Sin saldo!', 'No tienes suficientes puntos para comprar una vocal.');
+                return;
+            }
+            showMessage('Comprar Vocal', 'Elige una vocal del teclado.');
+            enableActions(false, false, true);
+            enableKeyboard(false, true);
+        }
+        
+        function solvePuzzle() {
+            modalTitle.textContent = 'Resolver el Panel';
+            modalText.textContent = `Turno de ${players[currentPlayerIndex].name}`;
+            modalInputContainer.innerHTML = `<input type="text" id="solve-input" class="w-full p-2 border rounded bg-white text-black border-custom-orange" placeholder="Escribe la frase completa...">`;
+            modalCancelBtn.style.display = 'inline-block';
+            modal.classList.remove('hidden');
+            
+            modalConfirmBtn.onclick = () => {
+                const guess = document.getElementById('solve-input').value.toUpperCase().trim();
+                modal.classList.add('hidden');
+                if (guess === currentPhrase) winGame();
+                else showMessage('¡Incorrecto!', 'Esa no es la frase.', () => nextPlayer());
+            };
+            modalCancelBtn.onclick = () => modal.classList.add('hidden');
+        }
+
+        function winGame() {
+            const winner = players[currentPlayerIndex];
+            winner.score += 1000;
+            renderPlayers();
+            showMessage('¡Felicidades!', `${winner.name} ha resuelto el panel! Puntuación final: ${winner.score}`, () => setupPlayers(), false);
+        }
+
+        function enableActions(canSpin, canSolve, canUseMic) {
+            spinBtn.disabled = !canSpin;
+            buyVowelBtn.disabled = !canSpin || players[currentPlayerIndex].score < VOWEL_COST;
+            solveBtn.disabled = !canSpin && !canSolve;
+            if (micBtn) micBtn.disabled = !canUseMic || !recognition;
+        }
+        
+        function enableKeyboard(consonants, vowels) {
+            (CONSONANTS + VOWELS).split('').sort().forEach(letter => {
+                const key = document.getElementById(`key-${letter}`);
+                if (guessedLetters.includes(letter)) key.disabled = true;
+                else {
+                    if (CONSONANTS.includes(letter)) key.disabled = !consonants;
+                    if (VOWELS.includes(letter)) key.disabled = !vowels;
+                }
+            });
+        }
+        
+        function showMessage(title, text, onConfirm) {
+            modalTitle.textContent = title;
+            modalText.textContent = text;
+            modalInputContainer.innerHTML = '';
+            modal.classList.remove('hidden');
+            modalConfirmBtn.textContent = "OK";
+            modalCancelBtn.style.display = 'none';
+
+            const confirmAction = () => {
+                modal.classList.add('hidden');
+                modalConfirmBtn.removeEventListener('click', confirmAction);
+                if (onConfirm) onConfirm();
+            };
+            modalConfirmBtn.addEventListener('click', confirmAction);
+        }
+
+        // --- EVENT LISTENERS ---
+        spinBtn.addEventListener('click', spinWheel);
+        buyVowelBtn.addEventListener('click', buyVowel);
+        solveBtn.addEventListener('click', solvePuzzle);
+        if(micBtn) micBtn.addEventListener('click', () => { if (recognition) recognition.start(); });
+        document.addEventListener('DOMContentLoaded', () => setupPlayers());
+    </script>
+</body>
+</html>
